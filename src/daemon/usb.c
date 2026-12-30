@@ -10,6 +10,7 @@
 #include "keymap_patch.h"
 #include <ckbnextconfig.h>
 #include "legacykb_proto.h"
+#include "nxp_proto.h"
 
 // Values taken from the official website
 // Mice not in the list default to 12000 in the GUI
@@ -886,6 +887,27 @@ void print_urb_buffer(const char* prefix, const unsigned char* buffer, int actua
         continue;                                \
     }
 
+// Wired NXP mice (at least the Scimitar RGB Elite) can accept the switch to software mode while they are
+// still waking up, only to end up in hardware mode afterwards. The extra buttons are then sent as regular HID
+// key presses, which we ignore, until the GUI is restarted.
+// Wait until the mouse responds and has settled, then explicitly put it in hardware mode,
+// so that the switch to software mode that follows starts from a known state.
+static void prepare_nxp_mouse_after_resume(usbdevice* kb){
+    const struct timespec settle_delay = { .tv_nsec = 500 * 1000000 };
+    uchar out[MSG_SIZE] = { CMD_GET, FIELD_IDENT, 0 };
+    uchar in[MSG_SIZE] = { 0 };
+
+    // Errors are not fatal here. If the device is really gone, activating it will fail and trigger a reset.
+    if(!usbrecv(kb, out, sizeof(out), in))
+        ckb_warn("ckb%d: No response after resume", INDEX_OF(kb, keyboard));
+    clock_nanosleep(CLOCK_MONOTONIC, 0, &settle_delay, NULL);
+
+    if(kb->vtable.idle(kb, 0, 0, 0, 0))
+        ckb_warn("ckb%d: Unable to switch to hardware mode after resume", INDEX_OF(kb, keyboard));
+    DELAY_100MS();
+    ckb_info("ckb%d: Reactivating mouse after resume", INDEX_OF(kb, keyboard));
+}
+
 void reactivate_devices(){
     ckb_info("System has woken from sleep");
     for(int i = 1; i < DEV_MAX; i++){
@@ -893,6 +915,8 @@ void reactivate_devices(){
         queued_mutex_lock(dmutex(kb));
         if(kb->status == DEV_STATUS_CONNECTED && !NEEDS_FW_UPDATE(kb) && kb->active){
             int ret;
+            if(kb->protocol == PROTO_NXP && IS_MOUSE_DEV(kb) && !IS_WIRELESS_DEV(kb))
+                prepare_nxp_mouse_after_resume(kb);
             // If the device was active, mark it as disabled and re-enable it
             kb->active = 0;
             const devcmd* vt = &kb->vtable;
