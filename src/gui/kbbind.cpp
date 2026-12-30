@@ -246,10 +246,13 @@ void KbBind::update(QFile& cmd, int notify, bool force){
                 QVector<QStringRef> macroContent = act->value().splitRef(':');
 #endif
                 // Fields used: 1 - daemon string, 5 - repetition delay
-                if (macroContent.at(1).length() > 0)
+                if (macroContent.length() > 1 && macroContent.at(1).length() > 0) {
                     macros.append("macro " + keyLatin1 + ":" + macroContent.at(1).toLatin1());
-                if (macroContent.length() > 5 && macroContent.at(5).length() > 0)
-                    macros.append(":" + macroContent.at(5).toLatin1());
+                    if (macroContent.length() > 5 && macroContent.at(5).length() > 0)
+                        macros.append(":" + macroContent.at(5).toLatin1());
+                    // Without a separator, the last key of this macro would be merged with the next command and never released
+                    macros.append("\n");
+                }
             }
         } else {
             // Otherwise, write the binding
