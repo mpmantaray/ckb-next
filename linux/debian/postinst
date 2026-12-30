@@ -1,6 +1,14 @@
-#!/usr/bin/env bash
-echo "restarting ckb-next-daemon"
-sudo systemctl daemon-reload
-sudo systemctl enable ckb-next-daemon.service
-sudo systemctl start ckb-next-daemon.service
-sudo service ckb-next-daemon restart
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+    udevadm control --reload || true
+    systemctl daemon-reload || true
+    # Only enable the service on new installations, to respect the choice of the user on upgrades
+    if [ -z "$2" ]; then
+        systemctl enable ckb-next-daemon.service || true
+    fi
+    systemctl restart ckb-next-daemon.service || true
+fi
+
+exit 0

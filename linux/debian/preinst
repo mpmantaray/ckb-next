@@ -1,0 +1,38 @@
+#!/bin/sh
+set -e
+
+# Remove the files of an earlier installation from source (quickinstall), as those in /usr/local take
+# precedence over the packaged ones. User settings (~/.config/ckb-next) are not touched.
+remove_source_install() {
+    p=/usr/local
+    [ -e "$p/bin/ckb-next-daemon" ] || [ -e "$p/bin/ckb-next" ] || return 0
+
+    echo "Removing ckb-next installed from source in $p"
+    rm -f "$p/bin/ckb-next" "$p/bin/ckb-next-daemon" "$p/bin/ckb-next-dev-detect"
+    rm -f "$p/libexec/ckb-next-sinfo"
+    for anim in gradient heat invaders life mviz pinwheel pipe plasma rain random ripple snake wave; do
+        rm -f "$p/libexec/ckb-next-animations/$anim"
+    done
+    rm -f "$p/share/applications/ckb-next.desktop" "$p/etc/xdg/autostart/ckb-next.desktop"
+    rm -f "$p"/share/icons/hicolor/*/apps/ckb-next.png \
+          "$p"/share/icons/hicolor/*/apps/ckb-next-monochrome.png \
+          "$p"/share/icons/hicolor/*/status/ckb-next_battery_*.png
+    for f in AnimationTargets AnimationConfig AnimationConfigVersion; do
+        rm -f "$p/lib/cmake/ckb-next/Animation/$f.cmake"
+    done
+    # Only removed if empty, so that custom animations are kept
+    for d in libexec/ckb-next-animations lib/cmake/ckb-next/Animation lib/cmake/ckb-next; do
+        [ ! -d "$p/$d" ] || rmdir --ignore-fail-on-non-empty "$p/$d"
+    done
+}
+
+case "$1" in
+    install|upgrade)
+        if [ -d /run/systemd/system ]; then
+            systemctl stop ckb-next-daemon.service 2>/dev/null || true
+        fi
+        remove_source_install
+        ;;
+esac
+
+exit 0
