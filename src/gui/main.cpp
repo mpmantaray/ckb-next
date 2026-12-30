@@ -51,11 +51,12 @@ bool kwdebug = false;
  * parseCommandLine - Setup options and parse command line arguments.
  *
  * @param parser        parser instance to use for parse the arguments
+ * @param arguments     command line arguments, including the program name
  * @param errorMessage  argument parse error message
  *
  * @return  integer, representing the requested argument
  */
-CommandLineParseResults parseCommandLine(QCommandLineParser &parser, QString *errorMessage) {
+CommandLineParseResults parseCommandLine(QCommandLineParser &parser, const QStringList &arguments, QString *errorMessage) {
     // setup parser to interpret -abc as -a -b -c
     parser.setSingleDashWordOptionMode(QCommandLineParser::ParseAsCompactedShortOptions);
 
@@ -103,7 +104,7 @@ CommandLineParseResults parseCommandLine(QCommandLineParser &parser, QString *er
 #endif
 
     /* parse arguments */
-    if (!parser.parse(QCoreApplication::arguments())) {
+    if (!parser.parse(arguments)) {
         // set error, if there already are some
         *errorMessage = parser.errorText();
         return CommandLineError;
@@ -239,6 +240,61 @@ bool checkIfQtCreator(){
 const char* DISPLAY = nullptr;
 const char* argv0 = nullptr;
 
+// Load and install the Qt and ckb-next translations. Requires a Q(Core)Application instance.
+static void installTranslations(QTranslator& translator, QTranslator& qttranslator){
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+#define LOCATION location
+#else
+#define LOCATION path
+#endif
+    if(qttranslator.load(QLocale(), QStringLiteral("qt"), QStringLiteral("_"), QLibraryInfo::LOCATION(QLibraryInfo::TranslationsPath)))
+        QCoreApplication::installTranslator(&qttranslator);
+#undef LOCATION
+
+    if(translator.load(QLocale(), QStringLiteral(""), QStringLiteral(""), QStringLiteral(":/translations")))
+        QCoreApplication::installTranslator(&translator);
+}
+
+static void printVersion(){
+    printf("%s %s\n", qPrintable(QCoreApplication::applicationName()),
+           qPrintable(QCoreApplication::applicationVersion()));
+}
+
+// Handle --version and --help without creating a QApplication, so that they also work without a display.
+// Returns true if the request was handled and the program should exit.
+// Anything else, including parse errors, is left to the regular parsing in main(), because Qt's own
+// arguments (such as -platform) are only removed from the list once QApplication is created.
+static bool handleInfoOptions(int argc, char* argv[]){
+    QStringList arguments;
+    for(int i = 0; i < argc; i++)
+        arguments << QString::fromLocal8Bit(argv[i]);
+
+    QString errorMessage;
+    QCommandLineParser parser;
+    const CommandLineParseResults result = parseCommandLine(parser, arguments, &errorMessage);
+
+    if(result == CommandLineVersionRequested){
+        printVersion();
+        return true;
+    }
+
+    if(result == CommandLineHelpRequested){
+        // The help text needs an application instance and the translations
+        QCoreApplication a(argc, argv);
+        QTranslator translator, qttranslator;
+        installTranslations(translator, qttranslator);
+
+        // Use a new parser so that the option descriptions get translated
+        QCommandLineParser helpParser;
+        helpParser.setApplicationDescription(CKB_NEXT_DESCRIPTION);
+        parseCommandLine(helpParser, arguments, &errorMessage);
+        fputs(qPrintable(helpParser.helpText()), stdout);
+        return true;
+    }
+
+    return false;
+}
+
 int main(int argc, char* argv[]){
     // Warning: The order of everything in main() is very fragile
     // Please be very careful if shuffling things around
@@ -252,6 +308,10 @@ int main(int argc, char* argv[]){
     QCoreApplication::setOrganizationName("ckb-next");
     QCoreApplication::setApplicationVersion(CKB_NEXT_VERSION_STR);
     QCoreApplication::setApplicationName("ckb-next");
+
+    // This needs to be done before anything that requires a display
+    if(handleInfoOptions(argc, argv))
+        return 0;
 
     // Initialize a temporary QSettings very early to apply quirks before QApplication is created
     QSettings::setDefaultFormat(CkbSettings::Format);
@@ -303,17 +363,7 @@ int main(int argc, char* argv[]){
 
     // Setup translations
     QTranslator translator, qttranslator;
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-#define LOCATION location
-#else
-#define LOCATION path
-#endif
-    if(qttranslator.load(QLocale(), QStringLiteral("qt"), QStringLiteral("_"), QLibraryInfo::LOCATION(QLibraryInfo::TranslationsPath)))
-        a.installTranslator(&qttranslator);
-#undef LOCATION
-
-    if(translator.load(QLocale(), QStringLiteral(""), QStringLiteral(""), QStringLiteral(":/translations")))
-        a.installTranslator(&translator);
+    installTranslations(translator, qttranslator);
 
     const quint16 currentSettingsVersion = tmpSettings->value("Program/SettingsVersion", 0).toInt();
     if(currentSettingsVersion && currentSettingsVersion > CKB_NEXT_SETTINGS_VER){
@@ -352,7 +402,7 @@ int main(int argc, char* argv[]){
 #endif
 
     // Parse arguments
-    switch (parseCommandLine(parser, &errorMessage)) {
+    switch (parseCommandLine(parser, QCoreApplication::arguments(), &errorMessage)) {
     case CommandLineOK:
         // If launched with no argument
         break;
@@ -363,8 +413,7 @@ int main(int argc, char* argv[]){
         return 1;
     case CommandLineVersionRequested:
         // If launched with --version, print version info and then quit
-        printf("%s %s\n", qPrintable(QCoreApplication::applicationName()),
-               qPrintable(QCoreApplication::applicationVersion()));
+        printVersion();
         return 0;
     case CommandLineHelpRequested:
         // If launched with --help, print help and then quit
