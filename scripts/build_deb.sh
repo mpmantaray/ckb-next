@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build a .deb package of ckb-next for the Debian/Ubuntu release this script is run on.
-# Installing it replaces an earlier installation from source in /usr/local.
+# The package is placed in release/linux. Installing it replaces an earlier installation from source in /usr/local.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -24,13 +24,8 @@ if (( ${#missing[@]} )); then
     exit 1
 fi
 
-# The package version is taken from git
-if ! git describe --tags >/dev/null 2>&1; then
-    echo "Unable to determine the version. Use a git clone that includes the tags (git fetch --tags)." >&2
-    exit 1
-fi
-
-build=build-deb
+# Build outside of the source tree
+build="${XDG_CACHE_HOME:-$HOME/.cache}/ckb-next-build-deb"
 rm -rf "$build"
 cmake -S . -B "$build" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -43,7 +38,8 @@ cmake --build "$build" -j "${JOBS:-$(nproc)}"
 
 version=$(dpkg-deb -f "$build/ckb-next.deb" Version)
 arch=$(dpkg-deb -f "$build/ckb-next.deb" Architecture)
-package="ckb-next_${version}_${arch}.deb"
+package="release/linux/ckb-next_${version}_${arch}.deb"
+mkdir -p release/linux
 mv "$build/ckb-next.deb" "$package"
 
 echo

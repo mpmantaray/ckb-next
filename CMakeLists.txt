@@ -67,6 +67,11 @@ include(CkbNextDetermineVersion)
 find_package(Git)
 determine_version("${ckb-next_SOURCE_DIR}" "${GIT_EXECUTABLE}" "ckb-next")
 
+# This fork has its own version, which takes precedence over the one from git
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ckb-next_SOURCE_DIR}/VERSION.mr")
+file(STRINGS "${ckb-next_SOURCE_DIR}/VERSION.mr" ckb-next_VERSION LIMIT_COUNT 1)
+message(STATUS "ckb-next fork version: ${ckb-next_VERSION}")
+
 find_package(Sanitizers)
 
 # Options for the whole project follow
@@ -255,6 +260,7 @@ set(CPACK_PACKAGE_CONTACT "ckb-next@googlegroups.com")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "ckb-next is an open-source driver for Corsair keyboards and mice. \
 It aims to bring the features of Corsair's proprietary CUE software to the Linux and Mac operating systems.")
 set(CPACK_PACKAGE_FILE_NAME "ckb-next")
+set(CPACK_PACKAGE_VERSION "${ckb-next_VERSION}")
 set(CPACK_PACKAGE_VERSION_MAJOR "${ckb-next_VERSION_MAJOR}")
 set(CPACK_PACKAGE_VERSION_MINOR "${ckb-next_VERSION_MINOR}")
 set(CPACK_PACKAGE_VERSION_PATCH "${ckb-next_VERSION_PATCH}-${ckb-next_VERSION_PATCH_EXTRA}")
